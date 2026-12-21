@@ -19,11 +19,12 @@
 #include <QJsonDocument>
 
 #include <qt5-log-i.h>
+#include <errno.h>
+#include <limits.h>
 #include <unistd.h>
 #include <QJsonObject>
 
 bool kiran_pam_message_send(int fd, QJsonDocument& content);
-bool kiran_pam_message_recv(int fd, QJsonDocument& content);
 
 bool kiran_pam_message_is_valid(const QJsonDocument& content)
 {
@@ -57,32 +58,53 @@ bool kiran_pam_message_send(int fd, QJsonDocument& content)
     return true;
 }
 
-bool kiran_pam_message_recv(int fd, QJsonDocument& content)
+static PamRecvResult readExact(int fd, char* data, size_t size)
+{
+    size_t offset = 0;
+    while (offset < size)
+    {
+        ssize_t n = read(fd, data + offset, size - offset);
+        if (n < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            KLOG_WARNING() << "read pam message failed:" << strerror(errno);
+            return PAM_RECV_ERROR;
+        }
+        if (n == 0)
+        {
+            return offset == 0 ? PAM_RECV_EOF : PAM_RECV_ERROR;
+        }
+        offset += n;
+    }
+    return PAM_RECV_OK;
+}
+
+static PamRecvResult kiran_pam_message_recv(int fd, QJsonDocument& content)
 {
     uint32_t length = 0;
-
-    if (read(fd, &length, sizeof(length)) < 0)
+    PamRecvResult result = readExact(fd, reinterpret_cast<char*>(&length), sizeof(length));
+    if (result != PAM_RECV_OK)
     {
-        KLOG_DEBUG() << "read error:" << strerror(errno);
-        return false;
+        return result;
     }
 
+    // 消息头已读完，此后收到 EOF 也属于帧截断。
+    if (length == 0 || length > INT_MAX)
+    {
+        return PAM_RECV_ERROR;
+    }
     QByteArray byteArray;
-    byteArray.resize(length);
-    if (read(fd, byteArray.data(), length) < length)
+    byteArray.resize(static_cast<int>(length));
+    if (readExact(fd, byteArray.data(), length) != PAM_RECV_OK)
     {
-        return false;
+        return PAM_RECV_ERROR;
     }
 
-    QJsonDocument doc = QJsonDocument::fromJson(byteArray);
-    if (doc.isNull())
-    {
-        return false;
-    }
-
-    content = doc;
-    // KLOG_DEBUG() << "recv json:" << content;
-    return true;
+    content = QJsonDocument::fromJson(byteArray);
+    return content.isNull() ? PAM_RECV_ERROR : PAM_RECV_OK;
 }
 
 bool kiran_pam_message_send_event(int fd, PamEvent* event)
@@ -127,27 +149,28 @@ bool kiran_pam_message_send_event(int fd, PamEvent* event)
     return true;
 }
 
-bool kiran_pam_message_recv_event(int fd, PamEvent** event)
+PamRecvResult kiran_pam_message_recv_event(int fd, PamEvent** event)
 {
     QJsonDocument jsonDoc;
 
-    if (!kiran_pam_message_recv(fd, jsonDoc))
+    PamRecvResult result = kiran_pam_message_recv(fd, jsonDoc);
+    if (result != PAM_RECV_OK)
     {
-        return false;
+        return result;
     }
 
     QJsonObject jsonObject = jsonDoc.object();
     if (jsonObject.isEmpty() || jsonObject["event"].isNull())
     {
         KLOG_ERROR() << "invalid json format!";
-        return false;
+        return PAM_RECV_ERROR;
     }
 
     PamEvent::Type eventType = static_cast<PamEvent::Type>(jsonObject["event"].toInt());
     if (eventType < PamEvent::Error || eventType >= PamEvent::LAST || jsonObject["text"].isNull())
     {
         KLOG_ERROR() << "not supported this event type:" << eventType;
-        return false;
+        return PAM_RECV_ERROR;
     }
 
     QString textInfo = jsonObject["text"].toString();
@@ -157,43 +180,43 @@ bool kiran_pam_message_recv_event(int fd, PamEvent** event)
     {
         auto errorEvent = new ErrorEvent(textInfo);
         *event = errorEvent;
-        return true;
+        return PAM_RECV_OK;
     }
     case PamEvent::PromptRequest:
     {
         if (jsonObject["secret"].isNull() || !jsonObject["secret"].isBool())
         {
             KLOG_ERROR() << "invalid prompt req format";
-            return false;
+            return PAM_RECV_ERROR;
         }
         bool isSecret = jsonObject["secret"].toBool();
         auto promptReqEvent = new PromptRequestEvent(isSecret, textInfo);
         *event = promptReqEvent;
-        return true;
+        return PAM_RECV_OK;
     }
     case PamEvent::PromptReply:
     {
         if (jsonObject["reply_result"].isNull() || !jsonObject["reply_result"].toBool())
         {
             KLOG_ERROR() << "invalid reply format";
-            return false;
+            return PAM_RECV_ERROR;
         }
         bool result = jsonObject["reply_result"].toBool();
         auto promptRep = new PromptReplyEvent(result, textInfo);
         *event = promptRep;
-        return true;
+        return PAM_RECV_OK;
     }
     case PamEvent::Message:
     {
         if (jsonObject["error_info"].isNull() || !jsonObject["error_info"].isBool())
         {
             KLOG_ERROR() << "invalid message format";
-            return false;
+            return PAM_RECV_ERROR;
         }
         bool isError = jsonObject["error_info"].toBool();
         auto msgEvent = new MessageEvent(isError, textInfo);
         *event = msgEvent;
-        return true;
+        return PAM_RECV_OK;
     }
     case PamEvent::Complete:
     {
@@ -201,20 +224,18 @@ bool kiran_pam_message_recv_event(int fd, PamEvent** event)
             !jsonObject["complete"].isBool() || !jsonObject["auth_result"].isBool())
         {
             KLOG_ERROR() << "invalid complete format";
-            return false;
+            return PAM_RECV_ERROR;
         }
         bool authRes = jsonObject["auth_result"].toBool();
         bool authComplete = jsonObject["complete"].toBool();
         auto authCompleteEvent = new CompleteEvent(authComplete, authRes, textInfo);
         *event = authCompleteEvent;
-        return true;
+        return PAM_RECV_OK;
     }
     default:
         KLOG_ERROR() << "not supported this event type:" << eventType;
-        return false;
+        return PAM_RECV_ERROR;
     }
-
-    return false;
 }
 
 void kiran_pam_message_free(PamEvent** event)

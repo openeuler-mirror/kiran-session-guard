@@ -62,7 +62,7 @@ int conversation(int num_msg, const pam_message **msgs, pam_response **resp, voi
             {
                 PamEvent *recvReply = nullptr;
                 //接收消息失败
-                if (!kiran_pam_message_recv_event(CHANNEL_READ, &recvReply))
+                if (kiran_pam_message_recv_event(CHANNEL_READ, &recvReply) != PAM_RECV_OK)
                 {
                     KLOG_ERROR() << "recv pam prompt reply failed";
                     replyRet = PAM_CONV_ERR;

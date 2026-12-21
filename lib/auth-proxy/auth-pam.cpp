@@ -169,11 +169,21 @@ void AuthPam::cancelAuthentication()
 
 void AuthPam::handlePipeActivated()
 {
-    QJsonDocument doc;
-
     PamEvent *pamEvent = nullptr;
-    if (!kiran_pam_message_recv_event(m_toParentPipe[CHANNEL_READ], &pamEvent))
+    PamRecvResult result = kiran_pam_message_recv_event(m_toParentPipe[CHANNEL_READ], &pamEvent);
+    if (result != PAM_RECV_OK)
     {
+        // 先关闭应答管道，解除 checkpass 对 PromptReply 的等待。
+        close(m_toChildPipe[CHANNEL_WRITE]);
+        m_toChildPipe[CHANNEL_WRITE] = 0;
+        if (result == PAM_RECV_ERROR && m_authPid > 0)
+        {
+            KLOG_WARNING() << "checkpass communication failed, terminating pid" << m_authPid;
+            if (kill(m_authPid, SIGKILL) == -1 && errno != ESRCH)
+            {
+                KLOG_WARNING() << "kill checkpass failed:" << strerror(errno);
+            }
+        }
         handleChildExit();
         return;
     }
@@ -228,7 +238,20 @@ void AuthPam::handlePipeActivated()
 void AuthPam::handleChildExit()
 {
     KLOG_DEBUG() << "handle child process exit";
-    waitpid(-1, nullptr, WNOHANG);
+
+    // 管道 EOF(exit_files/exit_task_work) 早于 EXIT_ZOMBIE(exit_notify)，WNOHANG 可能返回 0，
+    // 且本函数返回后监听即被销毁，不再有回收时机；故阻塞回收具体 pid 并清空。
+    if (m_authPid > 0)
+    {
+        pid_t waitResult = 0;
+        do
+        {
+            waitResult = waitpid(m_authPid, nullptr, 0);
+        } while (waitResult == -1 && errno == EINTR);
+
+        m_authPid = 0;
+    }
+
     KLOG_DEBUG() << "child process exit finished";
 
     m_inAuthenticating = false;
@@ -236,11 +259,6 @@ void AuthPam::handleChildExit()
     if (m_toParentPipe[CHANNEL_READ])
     {
         close(m_toParentPipe[CHANNEL_READ]);
-    }
-
-    if (m_toChildPipe[CHANNEL_WRITE])
-    {
-        close(m_toChildPipe[CHANNEL_WRITE]);
     }
 
     if (m_socketNotifier != nullptr)
