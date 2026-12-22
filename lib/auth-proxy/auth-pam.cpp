@@ -19,8 +19,9 @@
 #include <qt5-log-i.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <QJsonObject>
+#include <QCoreApplication>
 #include <QSocketNotifier>
+#include <QTimer>
 #include <fcntl.h>
 
 #define CHECKPASS_PATH "/usr/libexec/kiran-session-guard-checkpass"
@@ -29,6 +30,75 @@ enum PipeChannelEnum{
     CHANNEL_READ = 0,
     CHANNEL_WRITE
 };
+
+static void terminateCheckpass(pid_t pid)
+{
+    if (kill(pid, SIGKILL) == -1 && errno != ESRCH)
+    {
+        KLOG_WARNING() << "kill checkpass failed, pid:" << pid << strerror(errno);
+    }
+}
+
+/**
+ * 异步回收本轮认证的 checkpass，避免阻塞锁屏界面。
+ * 管道 EOF 可能早于子进程进入可回收状态。此时 waitpid 返回 0，
+ * 必须保留后续回收机会，否则管道监听销毁后可能遗留僵尸进程。
+ */
+static void waitForCheckpassExitAsync(pid_t pid)
+{
+    const int initialRetryIntervalMs = 10;
+    const int maxRetryIntervalMs = 1000;
+    const int maxRetryCount = 10;
+
+    // 按值保存本轮 PID，避免重试时误用下一轮认证的 m_authPid。
+    const auto shouldRetryWait = [=](int retryCount, int nextIntervalMs) -> bool {
+        const pid_t result = waitpid(pid, nullptr, WNOHANG);
+        if (result == pid)
+        {
+            KLOG_INFO() << "checkpass waitpid succeeded, pid:" << pid;
+            return false;
+        }
+
+        if (result == -1 && errno != EINTR)
+        {
+            if (errno == ECHILD)
+                KLOG_INFO() << "checkpass no longer waitable, pid:" << pid;
+            else
+                KLOG_WARNING() << "waitpid failed for checkpass, pid:" << pid << strerror(errno);
+            return false;
+        }
+
+        // 只有子进程尚未退出或 waitpid 被中断时才重试。
+        if (retryCount >= maxRetryCount)
+        {
+            KLOG_WARNING() << "checkpass wait retry limit reached, pid:" << pid
+                           << "retries:" << retryCount;
+            return false;
+        }
+
+        KLOG_INFO() << "checkpass wait retry scheduled, pid:" << pid
+                    << "retry:" << retryCount + 1 << "delay:" << nextIntervalMs << "ms";
+        return true;
+    };
+
+    // 首次立即检查不计入重试次数。
+    int retryCount = 0;
+    if (!shouldRetryWait(retryCount, initialRetryIntervalMs))
+        return;
+
+    // 解锁可能销毁认证对话框，由宿主应用持有定时器，重试结束后主动释放。
+    auto *timer = new QTimer(qApp);
+    timer->setSingleShot(true);
+    QObject::connect(timer, &QTimer::timeout, timer, [=]() mutable {
+        ++retryCount;
+        const int nextIntervalMs = qMin(timer->interval() * 2, maxRetryIntervalMs);
+        if (shouldRetryWait(retryCount, nextIntervalMs))
+            timer->start(nextIntervalMs);
+        else
+            timer->deleteLater();
+    });
+    timer->start(initialRetryIntervalMs);
+}
 
 AuthPam::AuthPam(QObject *parent)
     : AuthBase(parent)
@@ -136,10 +206,10 @@ QString AuthPam::authenticationUser() const
 
 void AuthPam::cancelAuthentication()
 {
-    if (m_authPid != 0)
+    if (m_authPid > 0)
     {
-        kill(m_authPid, SIGKILL);
-        waitpid(m_authPid, nullptr, 0);
+        terminateCheckpass(m_authPid);
+        waitForCheckpassExitAsync(m_authPid);
         m_authPid = 0;
     }
 
@@ -179,10 +249,7 @@ void AuthPam::handlePipeActivated()
         if (result == PAM_RECV_ERROR && m_authPid > 0)
         {
             KLOG_WARNING() << "checkpass communication failed, terminating pid" << m_authPid;
-            if (kill(m_authPid, SIGKILL) == -1 && errno != ESRCH)
-            {
-                KLOG_WARNING() << "kill checkpass failed:" << strerror(errno);
-            }
+            terminateCheckpass(m_authPid);
         }
         handleChildExit();
         return;
@@ -239,20 +306,11 @@ void AuthPam::handleChildExit()
 {
     KLOG_DEBUG() << "handle child process exit";
 
-    // 管道 EOF(exit_files/exit_task_work) 早于 EXIT_ZOMBIE(exit_notify)，WNOHANG 可能返回 0，
-    // 且本函数返回后监听即被销毁，不再有回收时机；故阻塞回收具体 pid 并清空。
     if (m_authPid > 0)
     {
-        pid_t waitResult = 0;
-        do
-        {
-            waitResult = waitpid(m_authPid, nullptr, 0);
-        } while (waitResult == -1 && errno == EINTR);
-
+        waitForCheckpassExitAsync(m_authPid);
         m_authPid = 0;
     }
-
-    KLOG_DEBUG() << "child process exit finished";
 
     m_inAuthenticating = false;
 

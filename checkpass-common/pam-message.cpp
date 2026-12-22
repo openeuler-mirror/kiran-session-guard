@@ -58,52 +58,56 @@ bool kiran_pam_message_send(int fd, QJsonDocument& content)
     return true;
 }
 
-static PamRecvResult readExact(int fd, char* data, size_t size)
+// 短读时继续补齐。遇到 EOF 返回已读字节数，读取失败返回 -1。
+static ssize_t readExact(int fd, char* buffer, size_t size)
 {
-    size_t offset = 0;
-    while (offset < size)
+    size_t totalRead = 0;
+    while (totalRead < size)
     {
-        ssize_t n = read(fd, data + offset, size - offset);
-        if (n < 0)
+        const ssize_t bytesRead = read(fd, buffer + totalRead, size - totalRead);
+        if (bytesRead > 0)
         {
-            if (errno == EINTR)
-            {
-                continue;
-            }
-            KLOG_WARNING() << "read pam message failed:" << strerror(errno);
-            return PAM_RECV_ERROR;
+            totalRead += bytesRead;
+            continue;
         }
-        if (n == 0)
+        if (bytesRead == 0)
         {
-            return offset == 0 ? PAM_RECV_EOF : PAM_RECV_ERROR;
+            break;
         }
-        offset += n;
+        if (errno == EINTR)
+        {
+            continue;
+        }
+
+        KLOG_WARNING() << "read pam message failed:" << strerror(errno);
+        return -1;
     }
-    return PAM_RECV_OK;
+    return static_cast<ssize_t>(totalRead);
 }
 
 static PamRecvResult kiran_pam_message_recv(int fd, QJsonDocument& content)
 {
-    uint32_t length = 0;
-    PamRecvResult result = readExact(fd, reinterpret_cast<char*>(&length), sizeof(length));
-    if (result != PAM_RECV_OK)
+    // 每帧由长度字段和 JSON 正文组成。只有新帧开始前的 EOF 才是正常关闭。
+    uint32_t payloadLength = 0;
+    const ssize_t headerBytes = readExact(fd, reinterpret_cast<char*>(&payloadLength), sizeof(payloadLength));
+    if (headerBytes == 0)
     {
-        return result;
+        return PAM_RECV_EOF;
     }
-
-    // 消息头已读完，此后收到 EOF 也属于帧截断。
-    if (length == 0 || length > INT_MAX)
-    {
-        return PAM_RECV_ERROR;
-    }
-    QByteArray byteArray;
-    byteArray.resize(static_cast<int>(length));
-    if (readExact(fd, byteArray.data(), length) != PAM_RECV_OK)
+    if (headerBytes != sizeof(payloadLength) || payloadLength == 0 || payloadLength > INT_MAX)
     {
         return PAM_RECV_ERROR;
     }
 
-    content = QJsonDocument::fromJson(byteArray);
+    // 帧头已读完，即使正文一个字节都没收到，也属于帧截断。
+    QByteArray payload;
+    payload.resize(static_cast<int>(payloadLength));
+    if (readExact(fd, payload.data(), payload.size()) != payload.size())
+    {
+        return PAM_RECV_ERROR;
+    }
+
+    content = QJsonDocument::fromJson(payload);
     return content.isNull() ? PAM_RECV_ERROR : PAM_RECV_OK;
 }
 
