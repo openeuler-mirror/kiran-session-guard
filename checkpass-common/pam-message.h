@@ -112,8 +112,15 @@ private:
     bool m_authResult;
 };
 
+enum PamRecvResult
+{
+    PAM_RECV_OK,
+    PAM_RECV_EOF,  // 在两帧之间收到 EOF
+    PAM_RECV_ERROR
+};
+
 bool kiran_pam_message_send_event(int fd, PamEvent* event);
-bool kiran_pam_message_recv_event(int fd, PamEvent** event);
+PamRecvResult kiran_pam_message_recv_event(int fd, PamEvent** event);
 void kiran_pam_message_free(PamEvent** event);
 
 #endif  //PAM_AUTH_PUBLIC_PAM_MESSAGE_H_
