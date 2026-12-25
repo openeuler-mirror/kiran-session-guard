@@ -35,7 +35,7 @@ public:
 
     bool init(AuthControllerInterface* controllerInterface) override;
 
-    bool loginUserSwitchable() override { return true; };
+    bool loginUserSwitchable() override;
 
     bool authenticate(const QString& userName) override;
     void cancelAuthentication() override;

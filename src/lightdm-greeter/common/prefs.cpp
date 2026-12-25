@@ -135,6 +135,9 @@ void Prefs::initFromSettings()
     // 默认关闭；可通过 greeter.ini 的 face-preview-enabled 开启
     m_facePreviewEnabled = settings.value("face-preview-enabled", false).toBool();
 
+    // 默认允许；可通过 greeter.ini 的 login-user-switchable 关闭
+    m_loginUserSwitchable = settings.value("login-user-switchable", true).toBool();
+
     settings.endGroup();
 
     /// power
@@ -235,6 +238,11 @@ bool Prefs::monitorAlwaysOn()
 bool Prefs::facePreviewEnabled() const
 {
     return m_facePreviewEnabled;
+}
+
+bool Prefs::loginUserSwitchable() const
+{
+    return m_loginUserSwitchable;
 }
 
 QString Prefs::background()
