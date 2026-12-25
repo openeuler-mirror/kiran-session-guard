@@ -13,6 +13,7 @@
  */
 
 #include "auth-lightdm.h"
+#include "prefs.h"
 #include <qt5-log-i.h>
 
 using namespace ::Kiran::SessionGuard;
@@ -46,6 +47,11 @@ bool AuthLightdm::init(AuthControllerInterface *controllerInterface)
     }
     m_interface = controllerInterface;
     return bRes;
+}
+
+bool AuthLightdm::loginUserSwitchable()
+{
+    return Prefs::getInstance()->loginUserSwitchable();
 }
 
 bool AuthLightdm::authenticate(const QString &userName)

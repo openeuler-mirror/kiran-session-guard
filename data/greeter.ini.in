@@ -18,6 +18,10 @@ show-fullname=@SHOW_FULLNAME@
 #登录阶段，显示器常亮
 monitor-always-on=true
 
+#登录认证时是否允许切换到特征匹配到的其他用户（跳转登录）
+#true：允许；false：仅允许当前选中用户
+login-user-switchable=true
+
 [Power]
 ##以下选项由logind配置文件共同决定
 ##若都为开启则登录界面进行显示
