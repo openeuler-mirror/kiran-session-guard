@@ -69,6 +69,9 @@ void Prefs::init()
     auto monitorAlwaysOn = settings.value("monitor-always-on",true);
     m_monitorAlwaysOn = monitorAlwaysOn.toBool();
 
+    auto loginUserSwitchable = settings.value("login-user-switchable", true);
+    m_loginUserSwitchable = loginUserSwitchable.toBool();
+
     settings.endGroup();
 
     /// power
@@ -149,6 +152,11 @@ bool Prefs::showFullName()
 bool Prefs::monitorAlwaysOn()
 {
     return m_monitorAlwaysOn;
+}
+
+bool Prefs::loginUserSwitchable()
+{
+    return m_loginUserSwitchable;
 }
 }  // namespace Greeter
 }  // namespace SessionGuard
