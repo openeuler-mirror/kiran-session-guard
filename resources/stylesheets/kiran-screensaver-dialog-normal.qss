@@ -44,28 +44,34 @@ QToolButton#btn_power:focus:!pressed{
     border-image:url(:/locker/images/shutdown_select.png);
 }
 QToolButton#btn_switchuser{
-    border-image:url(:/locker/images/switch_users_normal.png);
+    image:url(:/locker/images/switch_users_normal.png);
+    border-radius:7px;
+    padding:0px;
+    border:0px;
+    background-color:rgba(0,0,0,0.35);
 }
 QToolButton#btn_switchuser:pressed{
-    border-image:url(:/locker/images/switch_users_pressed.png);
+    image:url(:/locker/images/switch_users_pressed.png);
+    background-color:rgba(0,0,0,0.5);
 }
 QToolButton#btn_switchuser:hover:!pressed,
 QToolButton#btn_switchuser:focus:!pressed{
-    border-image:url(:/locker/images/switch_users_select.png);
+    image:url(:/locker/images/switch_users_select.png);
+    background-color:rgba(0,0,0,0.28);
 }
 /*重新认证按钮*/
 QPushButton#btn_reAuth{
-    border:1px solid rgba(255,255,255,0.01);
+    border:1px solid rgba(255,255,255,0.2);
     border-radius:8px;
-    background-color:rgba(255,255,255,0.05);
+    background-color:rgba(0,0,0,0.35);
     color:white;
 }
 QPushButton#btn_reAuth:pressed{
-    background-color:rgba(0,0,0,0.1);
+    background-color:rgba(0,0,0,0.5);
     border:1px solid rgba(67,163,242,0.03);
 }
 QPushButton#btn_reAuth:hover{
-    background-color:rgba(255,255,255,0.1);
+    background-color:rgba(0,0,0,0.28);
 }
 
 QPushButton#btn_reAuth:focus{
@@ -73,9 +79,9 @@ QPushButton#btn_reAuth:focus{
 }
 
 Kiran--SessionGuard--PromptEdit{
-    border:1px solid rgba(255,255,255,0.1);
+    border:1px solid rgba(255,255,255,0.25);
     border-radius:4px;
-    background-color:rgba(0,0,0,0.2);
+    background-color:rgba(0,0,0,0.45);
 }
 Kiran--SessionGuard--PromptEdit[editFocused=true]{
     border:1px solid rgba(46,179,255,0.8);
