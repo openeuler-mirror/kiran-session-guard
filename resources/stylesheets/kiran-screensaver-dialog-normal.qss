@@ -6,6 +6,7 @@ QLabel#userName{
 QLabel#tips{
     font-size:14px;
     font-family:"Noto Sans CJK SC Light";
+    color:white;
     background-color:transparent;
 }
 QLabel#timedate{
@@ -15,10 +16,10 @@ QLabel#timedate{
     border:0px;
 }
 Kiran--SessionGuard--ShadowLabel{
-    qproperty-shadowEnable:true;
-    qproperty-shadowColor:rgba(0,0,0,0.1);
-    qproperty-shadowOffsetX:2;
-    qproperty-shadowOffsetY:2;
+    qproperty-shadowColor:rgba(0,0,0,0.75);
+    qproperty-shadowBlurPasses:16;
+    qproperty-shadowOffsetX:0;
+    qproperty-shadowOffsetY:1;
 }
 /*右下虚拟键盘按钮*/
 QToolButton#btn_keyboard{
