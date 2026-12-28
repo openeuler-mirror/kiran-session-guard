@@ -13,10 +13,14 @@
  */
 #pragma once
 
-#include <QGraphicsDropShadowEffect>
+#include <QColor>
+#include <QImage>
 #include <QLabel>
 #include <QObject>
+#include <QPainter>
 #include <QPointF>
+#include <QRect>
+#include <QString>
 
 
 namespace Kiran
@@ -30,7 +34,7 @@ class ShadowLabel : public QLabel
     Q_PROPERTY(qreal shadowOffsetX READ shadowOffsetX WRITE setShadowOffsetX)
     Q_PROPERTY(qreal shadowOffsetY READ shadowOffsetY WRITE setShadowOffsetY)
     Q_PROPERTY(QColor shadowColor READ shadowColor WRITE setShadowColor)
-    Q_PROPERTY(qreal shadowBlurRadius READ shadowBlurRadius WRITE setShadowBlurRadius)
+    Q_PROPERTY(int shadowBlurPasses READ shadowBlurPasses WRITE setShadowBlurPasses)
 
 public:
     explicit ShadowLabel(QWidget *parent = Q_NULLPTR, Qt::WindowFlags f = Qt::WindowFlags());
@@ -38,25 +42,31 @@ public:
     ~ShadowLabel() = default;
     QColor shadowColor() const;
     bool shadowEnable() const;
-    qreal shadowBlurRadius() const;
+    int shadowBlurPasses() const;
     qreal shadowOffsetX() const;
     qreal shadowOffsetY() const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 public slots:
     void setShadowColor(QColor shadowColor);
     void setShadowEnable(bool shadowEnable);
-    void setShadowBlurRadius(qreal shadowBlurRadius);
+    void setShadowBlurPasses(int passes);
     void setShadowOffsetX(qreal shadowOffsetX);
     void setShadowOffsetY(qreal shadowOffsetY);
 
-private:
-    void updateShadow();
+protected:
+    void paintEvent(QPaintEvent *event) override;
 
 private:
-    QGraphicsDropShadowEffect *m_shadowEffect = nullptr;
+    void drawLabelContent(QPainter &painter, const QRect &rect) const;
+    QImage createShadowImage(const QImage &source) const;
+    int shadowPadding() const;
+
+private:
     QColor m_shadowColor;
     bool m_shadowEnable;
-    qreal m_shadowBlurRadius;
+    int m_shadowBlurPasses;
     qreal m_shadowOffsetX;
     qreal m_shadowOffsetY;
 };

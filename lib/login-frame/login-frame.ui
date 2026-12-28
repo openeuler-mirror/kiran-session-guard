@@ -231,7 +231,7 @@
           </spacer>
          </item>
          <item alignment="Qt::AlignHCenter">
-          <widget class="QLabel" name="userName">
+          <widget class="Kiran::SessionGuard::ShadowLabel" name="userName">
            <property name="text">
             <string>Name</string>
            </property>
@@ -472,7 +472,7 @@
           </spacer>
          </item>
          <item alignment="Qt::AlignHCenter">
-          <widget class="QLabel" name="tips">
+          <widget class="Kiran::SessionGuard::ShadowLabel" name="tips">
            <property name="text">
             <string>tips</string>
            </property>
@@ -492,7 +492,7 @@
           </spacer>
          </item>
          <item alignment="Qt::AlignHCenter">
-          <widget class="QLabel" name="timedate">
+          <widget class="Kiran::SessionGuard::ShadowLabel" name="timedate">
            <property name="text">
             <string>xxxx-xx-xx xxx xxxx</string>
            </property>
@@ -585,11 +585,16 @@
    <header>user-avatar.h</header>
    <container>1</container>
   </customwidget>
-  <customwidget>
+ <customwidget>
    <class>Kiran::SessionGuard::PromptEdit</class>
    <extends>QWidget</extends>
    <header>widgets/prompt-edit.h</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Kiran::SessionGuard::ShadowLabel</class>
+   <extends>QLabel</extends>
+   <header>shadow-label.h</header>
   </customwidget>
  </customwidgets>
  <resources/>
