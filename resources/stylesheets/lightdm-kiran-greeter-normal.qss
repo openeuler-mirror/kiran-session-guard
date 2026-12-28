@@ -9,6 +9,7 @@ QLabel#userName{
 QLabel#tips{
     font-size:14px;
     font-family:"Noto Sans CJK SC Light";
+    color:white;
     background-color:transparent;
 }
 /*底部中央显示时间日期Label*/
